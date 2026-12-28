@@ -1,0 +1,169 @@
+[
+  {
+    "name": "Prestar un objeto",
+    "steps": [
+      {
+        "layer": "web",
+        "title": "El formulario envía JSON",
+        "text": "Al pulsar «Prestar», el navegador envía el objeto, la persona y la fecha con POST /api/loans. No valida nada por su cuenta: las reglas viven en un único sitio, el servidor.",
+        "file": "internal/web/static/app.js",
+        "code": "const loan = await api(\"loans\", { ...data, item_id: Number(data.item_id) });"
+      },
+      {
+        "layer": "api",
+        "title": "La API lee la petición",
+        "text": "El manejador comprueba que el cuerpo sea JSON con los campos esperados y se lo pasa al servicio. No toma decisiones sobre préstamos.",
+        "file": "internal/httpapi/api.go",
+        "code": "loan, err := a.service.LendItem(r.Context(), in.ItemID, in.Borrower, in.DueOn)"
+      },
+      {
+        "layer": "rules",
+        "title": "El servicio valida",
+        "text": "Limpia los textos y comprueba que la fecha exista y no sea anterior a hoy. Reúne todos los errores para que el formulario los muestre de una vez.",
+        "file": "internal/lending/service.go",
+        "code": "\tif dueOn == \"\" {\n\t\tv[\"due_on\"] = CodeRequired\n\t} else if due, err := ParseDate(dueOn); err != nil {\n\t\tv[\"due_on\"] = CodeInvalidDate\n\t} else if due < today {\n\t\tv[\"due_on\"] = CodeInPast\n\t} else {\n\t\tloan.DueOn = due\n\t}"
+      },
+      {
+        "layer": "db",
+        "title": "SQLite guarda el préstamo",
+        "text": "Los valores viajan como parámetros, nunca dentro del texto SQL, lo que evita la inyección. La propia base de datos impide un segundo préstamo abierto.",
+        "file": "internal/sqlite/store.go",
+        "code": "\t\tINSERT INTO loans (item_id, borrower, loaned_on, due_on)\n\t\tVALUES (?, ?, ?, ?) RETURNING id`,"
+      },
+      {
+        "layer": "api",
+        "title": "La API responde 201",
+        "text": "El préstamo creado se convierte a JSON. Los campos overdue y days_until_due se calculan en ese momento; no se guardan.",
+        "file": "internal/httpapi/api.go",
+        "code": "a.writeJSON(w, http.StatusCreated, toLoanJSON(loan, a.service.Today()))"
+      },
+      {
+        "layer": "web",
+        "title": "El panel se actualiza",
+        "text": "Se cierra el formulario, aparece una confirmación y la vista se vuelve a pedir al servidor. Así lo que ves siempre es lo guardado.",
+        "file": "internal/web/static/app.js",
+        "code": "      dialog.close();\n      toast(message);\n      await render();"
+      }
+    ]
+  },
+  {
+    "name": "Abrir el panel",
+    "steps": [
+      {
+        "layer": "web",
+        "title": "La vista pide los préstamos",
+        "text": "El panel hace una sola petición, GET /api/loans, y con esa respuesta rellena las tres columnas.",
+        "file": "internal/web/static/app.js",
+        "code": "const data = await api(view.path);"
+      },
+      {
+        "layer": "api",
+        "title": "La API elige el filtro",
+        "text": "Sin parámetro status se devuelven todos. También acepta pending y returned, que usa el historial.",
+        "file": "internal/httpapi/api.go",
+        "code": "status := lending.LoanStatus(r.URL.Query().Get(\"status\"))"
+      },
+      {
+        "layer": "rules",
+        "title": "El servicio comprueba el filtro",
+        "text": "Solo se aceptan los estados conocidos. Cualquier otro valor se rechaza con un error de validación.",
+        "file": "internal/lending/service.go",
+        "code": "\tcase \"\":\n\t\tstatus = StatusAll\n\tcase StatusAll, StatusPending, StatusReturned:\n\tdefault:\n\t\treturn nil, &ValidationError{Fields: map[string]string{\"status\": CodeInvalid}}"
+      },
+      {
+        "layer": "db",
+        "title": "SQLite ordena los resultados",
+        "text": "Primero los préstamos abiertos, con el más urgente arriba. Después los devueltos, del más reciente al más antiguo.",
+        "file": "internal/sqlite/store.go",
+        "code": "query += ` ORDER BY l.returned_on IS NOT NULL, l.returned_on DESC, l.due_on, l.id`"
+      },
+      {
+        "layer": "web",
+        "title": "El navegador reparte las tarjetas",
+        "text": "Con los días que faltan se separa lo que sigue en plazo de lo que ya toca devolver. Los textos se insertan como texto, nunca como HTML.",
+        "file": "internal/web/static/app.js",
+        "code": "      const lent = pending.filter((loan) => loan.days_until_due > 0);\n      const due = pending.filter((loan) => loan.days_until_due <= 0);\n      const returned = loans.filter((loan) => loan.returned_on);"
+      }
+    ]
+  },
+  {
+    "name": "Marcar como devuelto",
+    "steps": [
+      {
+        "layer": "web",
+        "title": "Confirmas la devolución",
+        "text": "Una devolución no se puede deshacer, por eso se pide confirmación antes de llamar a la API.",
+        "file": "internal/web/static/app.js",
+        "code": "const loan = await api(`loans/${returning.id}/return`, {});"
+      },
+      {
+        "layer": "api",
+        "title": "La ruta identifica el préstamo",
+        "text": "El número del préstamo forma parte de la dirección. Go lo extrae de la ruta sin bibliotecas externas.",
+        "file": "internal/httpapi/api.go",
+        "code": "mux.HandleFunc(\"POST /api/loans/{id}/return\", a.returnLoan)"
+      },
+      {
+        "layer": "rules",
+        "title": "El servicio pone la fecha",
+        "text": "La devolución se registra con el día de hoy según el servidor. El reloj se inyecta, y así los tests pueden fijar la fecha.",
+        "file": "internal/lending/service.go",
+        "code": "return s.repo.ReturnLoan(ctx, id, s.Today())"
+      },
+      {
+        "layer": "db",
+        "title": "SQLite cierra el préstamo",
+        "text": "La actualización solo afecta a préstamos abiertos. Si ya estaba devuelto no cambia nada y se informa del conflicto.",
+        "file": "internal/sqlite/store.go",
+        "code": "`UPDATE loans SET returned_on = ? WHERE id = ? AND returned_on IS NULL`, on, id)"
+      },
+      {
+        "layer": "web",
+        "title": "El objeto vuelve a estar disponible",
+        "text": "El panel se redibuja con el préstamo en «Devueltos», y el objeto se puede prestar de nuevo.",
+        "file": "internal/web/static/app.js",
+        "code": "$(\"#content\").replaceChildren(content);"
+      }
+    ]
+  },
+  {
+    "name": "Prestar algo ya prestado",
+    "steps": [
+      {
+        "layer": "web",
+        "title": "Llega una segunda petición",
+        "text": "El formulario solo ofrece objetos disponibles, pero otra pestaña puede haberlo prestado un instante antes.",
+        "file": "internal/web/static/app.js",
+        "code": "const available = items.filter((item) => !item.active_loan);"
+      },
+      {
+        "layer": "db",
+        "title": "El índice único la rechaza",
+        "text": "No se consulta primero si está libre, porque entre la consulta y la escritura podría cambiar. Se intenta guardar y decide la base de datos.",
+        "file": "internal/sqlite/schema.sql",
+        "code": "CREATE UNIQUE INDEX IF NOT EXISTS one_pending_loan_per_item\n    ON loans (item_id) WHERE returned_on IS NULL;"
+      },
+      {
+        "layer": "db",
+        "title": "El error se traduce",
+        "text": "El código propio de SQLite se convierte en un error del dominio. Las demás capas no necesitan saber qué base de datos hay debajo.",
+        "file": "internal/sqlite/store.go",
+        "code": "\t\tcase sqlite3.SQLITE_CONSTRAINT_UNIQUE:\n\t\t\treturn lending.Loan{}, lending.ErrItemOnLoan"
+      },
+      {
+        "layer": "api",
+        "title": "La API responde 409",
+        "text": "Cada error conocido tiene su código HTTP y un identificador estable. Los inesperados se registran y se ocultan al cliente.",
+        "file": "internal/httpapi/api.go",
+        "code": "a.writeError(w, http.StatusConflict, \"item_on_loan\", \"The item is already on loan.\", nil)"
+      },
+      {
+        "layer": "web",
+        "title": "El formulario explica qué ha pasado",
+        "text": "La interfaz traduce el identificador a un mensaje y conserva lo que habías escrito.",
+        "file": "internal/web/static/app.js",
+        "code": "item_on_loan: \"Este objeto ya está prestado.\","
+      }
+    ]
+  }
+]

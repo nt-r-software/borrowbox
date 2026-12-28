@@ -1,0 +1,198 @@
+openapi: 3.1.0
+info:
+  title: BorrowBox API
+  version: 0.1.0
+  description: >
+    Register items, lend them and track their return. All dates are calendar
+    days in YYYY-MM-DD form, evaluated in the server's time zone.
+servers:
+  - url: /
+paths:
+  /api/items:
+    get:
+      operationId: listItems
+      summary: List all items with their pending loan, if any
+      responses:
+        "200":
+          description: Items sorted by name
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Item" }
+    post:
+      operationId: createItem
+      summary: Register an item
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewItem" }
+      responses:
+        "201":
+          description: Item created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Item" }
+        "400": { $ref: "#/components/responses/Error" }
+        "413": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+  /api/loans:
+    get:
+      operationId: listLoans
+      summary: List loans
+      description: >
+        Pending loans come first, earliest due date on top, followed by
+        returned loans, most recently returned on top.
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [pending, returned, all]
+            default: all
+      responses:
+        "200":
+          description: Matching loans
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Loan" }
+        "422": { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createLoan
+      summary: Lend an item, starting today
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewLoan" }
+      responses:
+        "201":
+          description: Loan created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Loan" }
+        "400": { $ref: "#/components/responses/Error" }
+        "409":
+          description: The item is already on loan (`item_on_loan`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "413": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+  /api/loans/{id}/return:
+    post:
+      operationId: returnLoan
+      summary: Mark a loan as returned today
+      description: Takes no request body.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        "200":
+          description: Loan closed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Loan" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409":
+          description: The loan was already returned (`already_returned`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /healthz:
+    get:
+      operationId: health
+      summary: Check that the server is responding
+      responses:
+        "200":
+          description: The server is up
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string, const: ok }
+components:
+  responses:
+    Error:
+      description: The request could not be processed
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+  schemas:
+    NewItem:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80, examples: [Cordless drill] }
+        description: { type: string, maxLength: 280 }
+    NewLoan:
+      type: object
+      additionalProperties: false
+      required: [item_id, borrower, due_on]
+      properties:
+        item_id: { type: integer, format: int64 }
+        borrower: { type: string, minLength: 1, maxLength: 80, examples: [Nora Vidal] }
+        due_on: { type: string, format: date, description: Today or later }
+    Item:
+      type: object
+      required: [id, name, description, active_loan]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        description: { type: string }
+        active_loan:
+          description: Null when the item is available
+          oneOf:
+            - { $ref: "#/components/schemas/Loan" }
+            - { type: "null" }
+    Loan:
+      type: object
+      required: [id, item_id, item_name, borrower, loaned_on, due_on, returned_on, overdue, days_until_due]
+      properties:
+        id: { type: integer, format: int64 }
+        item_id: { type: integer, format: int64 }
+        item_name: { type: string }
+        borrower: { type: string }
+        loaned_on: { type: string, format: date }
+        due_on: { type: string, format: date }
+        returned_on: { type: [string, "null"], format: date, description: Null while pending }
+        overdue: { type: boolean, description: True when pending and past the due date }
+        days_until_due:
+          type: [integer, "null"]
+          description: Negative when overdue, null once returned
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum:
+                - validation_failed
+                - not_found
+                - item_on_loan
+                - already_returned
+                - invalid_json
+                - body_too_large
+                - unsupported_media_type
+                - internal
+            message: { type: string }
+            fields:
+              type: object
+              description: Rejected fields and the reason, only for validation_failed
+              additionalProperties:
+                type: string
+                enum: [required, too_long, invalid_date, in_past, not_found, invalid]

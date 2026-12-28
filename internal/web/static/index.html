@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>BorrowBox</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <h1><img src="/icon.svg" alt="" width="28" height="28">BorrowBox</h1>
+    <div class="actions">
+      <button type="button" class="quiet" id="new-item">Añadir objeto</button>
+      <button type="button" class="primary" id="new-loan">Prestar</button>
+    </div>
+  </header>
+
+  <nav aria-label="Secciones">
+    <a href="/#panel">Panel</a>
+    <a href="/#objetos">Objetos</a>
+    <a href="/#historial">Historial</a>
+    <a href="/how-it-works.html">How it works</a>
+  </nav>
+
+  <main>
+    <h2 id="summary" tabindex="-1">Cargando…</h2>
+    <div id="content"></div>
+  </main>
+
+  <p id="toast" role="status"></p>
+
+  <dialog id="item-dialog" aria-labelledby="item-title">
+    <form novalidate>
+      <h2 id="item-title">Añadir objeto</h2>
+      <div class="field">
+        <label for="item-name">Nombre</label>
+        <input id="item-name" name="name" maxlength="80" autocomplete="off" aria-describedby="item-name-error">
+        <p class="error" id="item-name-error" data-error="name"></p>
+      </div>
+      <div class="field">
+        <label for="item-description">Descripción <span>(opcional)</span></label>
+        <textarea id="item-description" name="description" rows="2" maxlength="280" aria-describedby="item-description-error"></textarea>
+        <p class="error" id="item-description-error" data-error="description"></p>
+      </div>
+      <p class="error" data-error="form" role="alert"></p>
+      <div class="actions">
+        <button type="button" class="quiet" data-close>Cancelar</button>
+        <button class="primary">Añadir objeto</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="loan-dialog" aria-labelledby="loan-title">
+    <form novalidate>
+      <h2 id="loan-title">Prestar un objeto</h2>
+      <div class="field">
+        <label for="loan-item">Objeto</label>
+        <select id="loan-item" name="item_id" aria-describedby="loan-item-error"></select>
+        <p class="error" id="loan-item-error" data-error="item_id"></p>
+      </div>
+      <div class="field">
+        <label for="loan-borrower">¿A quién se lo prestas?</label>
+        <input id="loan-borrower" name="borrower" maxlength="80" autocomplete="off" aria-describedby="loan-borrower-error">
+        <p class="error" id="loan-borrower-error" data-error="borrower"></p>
+      </div>
+      <div class="field">
+        <label for="loan-due">Fecha de devolución</label>
+        <input id="loan-due" name="due_on" type="date" aria-describedby="loan-due-error">
+        <p class="error" id="loan-due-error" data-error="due_on"></p>
+      </div>
+      <p class="error" data-error="form" role="alert"></p>
+      <div class="actions">
+        <button type="button" class="quiet" data-close>Cancelar</button>
+        <button class="primary">Prestar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="return-dialog" aria-labelledby="return-title">
+    <form novalidate>
+      <h2 id="return-title">¿Marcar como devuelto?</h2>
+      <p id="return-text"></p>
+      <p class="error" data-error="form" role="alert"></p>
+      <div class="actions">
+        <button type="button" class="quiet" data-close>Cancelar</button>
+        <button class="primary">Marcar devuelto</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

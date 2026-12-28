@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>How it works · BorrowBox</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/how-it-works.js"></script>
+</head>
+<body>
+  <header class="top">
+    <h1><img src="/icon.svg" alt="" width="28" height="28">BorrowBox</h1>
+  </header>
+
+  <nav aria-label="Secciones">
+    <a href="/#panel">Panel</a>
+    <a href="/#objetos">Objetos</a>
+    <a href="/#historial">Historial</a>
+    <a href="/how-it-works.html" aria-current="page">How it works</a>
+  </nav>
+
+  <main class="guide">
+    <header>
+      <h2 lang="en">How it works</h2>
+      <p>BorrowBox recuerda qué has prestado, a quién y cuándo debe volver. Por dentro es un único programa en Go que sirve la interfaz, expone una API REST y guarda los datos en un archivo SQLite.</p>
+    </header>
+
+    <section>
+      <h2>El recorrido de un objeto</h2>
+      <p>El panel no guarda ningún estado: lo deduce de las fechas de cada préstamo.</p>
+      <ol class="cycle">
+        <li><p class="name">Disponible</p><p class="detail">No tiene ningún préstamo abierto.</p></li>
+        <li><p class="name">Prestado</p><p class="detail">Hay un préstamo abierto y su fecha aún no ha llegado.</p></li>
+        <li><p class="name">Pendiente de devolución</p><p class="detail">Vence hoy o ya ha vencido.</p></li>
+        <li><p class="name">Devuelto</p><p class="detail">El préstamo se cierra con la fecha de hoy.</p></li>
+      </ol>
+      <p class="cycle-back">Se puede devolver antes de plazo. Al devolverse, el objeto vuelve a estar disponible y el préstamo queda en el historial.</p>
+    </section>
+
+    <section>
+      <h2>Una petición, paso a paso</h2>
+      <p>Elige una acción y sigue los datos desde el navegador hasta SQLite y de vuelta. El código es el de la propia aplicación.</p>
+      <div class="tracer">
+        <div class="choices" role="group" aria-label="Acción"></div>
+        <ol class="layers" aria-label="Capas">
+          <li data-layer="web">Interfaz</li>
+          <li data-layer="api">API</li>
+          <li data-layer="rules">Reglas</li>
+          <li data-layer="db">SQLite</li>
+        </ol>
+        <div class="actions">
+          <button type="button" class="quiet" id="previous">Anterior</button>
+          <span class="detail" id="position"></span>
+          <button type="button" class="primary" id="next">Siguiente</button>
+        </div>
+        <div class="step" aria-live="polite">
+          <h3 id="step-title"></h3>
+          <p id="step-text"></p>
+          <p class="detail"><code id="step-file"></code></p>
+          <pre tabindex="0" aria-label="Fragmento de código"><code id="step-code"></code></pre>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Los datos</h2>
+      <p>Bastan dos tablas. Un objeto puede tener muchos préstamos a lo largo del tiempo, pero solo uno abierto.</p>
+      <div class="tables">
+        <div><p class="name"><code>items</code></p><ul><li><code>id</code></li><li><code>name</code></li><li><code>description</code></li></ul></div>
+        <p>1 objeto<br>tiene 0 o más préstamos</p>
+        <div><p class="name"><code>loans</code></p><ul><li><code>id</code></li><li><code>item_id</code>, apunta a <code>items.id</code></li><li><code>borrower</code></li><li><code>loaned_on</code></li><li><code>due_on</code></li><li><code>returned_on</code>, vacío si sigue abierto</li></ul></div>
+      </div>
+      <p>El índice único parcial <code>one_pending_loan_per_item</code> hace cumplir esa regla dentro de la base de datos. Aunque lleguen dos peticiones a la vez, solo una puede prestar el objeto.</p>
+    </section>
+
+    <section>
+      <h2>Decisiones técnicas</h2>
+      <dl class="notes">
+      <div><dt>Go con la biblioteca estándar</dt><dd><code>net/http</code> ya enruta por método y parámetros, así que no hay framework que aprender ni actualizar.</dd><dd>A cambio, la lectura de JSON y los errores se escriben a mano, unas pocas funciones en <code>api.go</code>.</dd></div>
+      <div><dt>SQLite en un solo archivo</dt><dd>No hay servidor de base de datos que instalar, y copiar los datos es sencillo.</dd><dd>A cambio, solo admite una escritura a la vez. Sobra para uso personal; no para muchas instancias.</dd></div>
+      <div><dt>Driver de SQLite sin C</dt><dd><code>modernc.org/sqlite</code> es Go puro: se compila un binario estático que cabe en una imagen mínima.</dd><dd>A cambio, suele ser algo más lento que el driver basado en C.</dd></div>
+      <div><dt>Interfaz sin framework ni compilación</dt><dd>HTML, CSS y JavaScript van incrustados en el binario. Lo que lees en el repositorio es lo que ejecuta el navegador.</dd><dd>A cambio, si la interfaz creciera mucho, convendría un sistema de componentes.</dd></div>
+      <div><dt>Fechas sin hora</dt><dd>Un préstamo vence un día, no un instante. El formato <code>AAAA-MM-DD</code> se ordena bien como texto y evita errores de zona horaria.</dd><dd>«Hoy» lo decide el servidor, según su zona horaria.</dd></div>
+      <div><dt>Sin usuarios ni contraseña</dt><dd>La versión 0.1 es para una sola persona y por defecto solo escucha en el propio equipo.</dd><dd>No debe exponerse a internet sin añadir antes autenticación.</dd></div>
+      </dl>
+    </section>
+
+    <section>
+      <h2>Por dónde leer el código</h2>
+      <dl class="notes">
+      <div><dt>internal/lending</dt><dd>Empieza aquí. Reglas y validación, sin HTTP ni SQL. Lee <code>lending.go</code> y luego <code>service.go</code>.</dd></div>
+      <div><dt>internal/sqlite</dt><dd>El esquema, las consultas y los datos ficticios. Implementa la interfaz <code>Repository</code> que define <code>lending</code>.</dd></div>
+      <div><dt>internal/httpapi</dt><dd>Traduce entre HTTP y el servicio. Incluye el contrato <code>openapi.yaml</code>.</dd></div>
+      <div><dt>internal/web/static</dt><dd>Esta interfaz. <code>app.js</code> pide datos y dibuja las vistas.</dd></div>
+      <div><dt>cmd/borrowbox</dt><dd>El arranque: abre la base de datos, conecta las piezas y levanta el servidor.</dd></div>
+      <div><dt>Archivos _test.go</dt><dd>Muestran cómo se usa cada capa y qué casos límite se han tenido en cuenta.</dd></div>
+      </dl>
+      <p>La referencia completa de la API está en <a href="/api/openapi.yaml">openapi.yaml</a>.</p>
+    </section>
+  </main>
+</body>
+</html>
