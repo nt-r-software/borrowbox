@@ -115,3 +115,7 @@ internal/web       Browser interface, embedded in the binary
 ## Known limits
 
 Items cannot be edited or deleted, returns cannot be undone, and the schema has no migration tool yet. The first release that changes the schema will need one.
+
+## License
+
+[MIT](LICENSE)
